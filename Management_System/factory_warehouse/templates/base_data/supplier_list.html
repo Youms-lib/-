@@ -1,0 +1,123 @@
+{% extends 'base.html' %}
+
+{% block title %}供应商管理{% endblock %}
+{% block page_title %}基础信息管理 / 供应商管理{% endblock %}
+{% block page_action %}<button class="btn btn-success" onclick="openSupplierModal()">新增供应商</button>{% endblock %}
+
+{% block content %}
+<div class="card border-0 shadow-sm"><div class="card-body">
+    <div class="row g-2 mb-3">
+        <div class="col-md-4"><input id="keyword" class="form-control" placeholder="供应商编码/名称"></div>
+        <div class="col-md-8"><button class="btn btn-primary" onclick="loadSuppliers()">搜索</button></div>
+    </div>
+
+    <div class="table-responsive">
+        <table class="table table-hover table-striped align-middle">
+            <thead>
+            <tr>
+                <th>编码</th><th>名称</th><th>联系人</th><th>电话</th><th>等级</th><th>状态</th><th>操作</th>
+            </tr>
+            </thead>
+            <tbody id="supplierTbody"></tbody>
+        </table>
+    </div>
+</div></div>
+
+<div class="modal fade" id="supplierModal" tabindex="-1">
+    <div class="modal-dialog modal-lg">
+        <form class="modal-content" id="supplierForm">
+            <div class="modal-header"><h5 class="modal-title">供应商信息</h5><button type="button" class="btn-close" data-bs-dismiss="modal"></button></div>
+            <div class="modal-body">
+                <input type="hidden" name="action" id="supplierAction" value="add">
+                <div class="row g-2">
+                    <div class="col-md-4"><label class="form-label required">供应商编码</label><input class="form-control" name="supplier_code" id="supplier_code" required></div>
+                    <div class="col-md-8"><label class="form-label required">供应商名称</label><input class="form-control" name="supplier_name" id="supplier_name" required></div>
+                    <div class="col-md-6"><label class="form-label">统一社会信用代码</label><input class="form-control" name="credit_code" id="credit_code"></div>
+                    <div class="col-md-6"><label class="form-label">联系人</label><input class="form-control" name="contact" id="contact" required></div>
+                    <div class="col-md-6"><label class="form-label">联系电话</label><input class="form-control" name="phone" id="phone" required></div>
+                    <div class="col-md-6"><label class="form-label">银行账户</label><input class="form-control" name="bank_account" id="bank_account"></div>
+                    <div class="col-md-12"><label class="form-label">地址</label><input class="form-control" name="address" id="address"></div>
+                    <div class="col-md-4"><label class="form-label">等级</label><select class="form-select" name="supplier_level" id="supplier_level"><option value="A">A</option><option value="B">B</option><option value="C">C</option></select></div>
+                    <div class="col-md-4"><label class="form-label">合作状态</label><select class="form-select" name="coop_status" id="coop_status"><option value="合作中">合作中</option><option value="暂停">暂停</option><option value="淘汰">淘汰</option></select></div>
+                    <div class="col-md-4"><label class="form-label">准入日期</label><input type="date" class="form-control" name="entry_date" id="entry_date"></div>
+                    <div class="col-md-12"><label class="form-label">备注</label><input class="form-control" name="remark" id="remark"></div>
+                </div>
+            </div>
+            <div class="modal-footer"><button class="btn btn-success" type="submit">保存</button><button class="btn btn-secondary" type="button" data-bs-dismiss="modal">取消</button></div>
+        </form>
+    </div>
+</div>
+{% endblock %}
+
+{% block page_js %}
+<script>
+let supplierModal;
+function loadSuppliers() {
+    apiGet('/api/supplier', { keyword: $('#keyword').val() }, function (res) {
+        const rows = res.data || [];
+        let html = '';
+        if (!rows.length) {
+            html = '<tr><td colspan="7" class="text-center text-muted">暂无数据</td></tr>';
+        } else {
+            rows.forEach(function (row) {
+                html += `
+                <tr>
+                    <td>${row.supplier_code}</td>
+                    <td>${row.supplier_name}</td>
+                    <td>${row.contact}</td>
+                    <td>${row.phone}</td>
+                    <td>${row.supplier_level}</td>
+                    <td><span class="badge ${row.coop_status === '合作中' ? 'bg-success':'bg-secondary'}">${row.coop_status}</span></td>
+                    <td>
+                        <button class="btn btn-sm btn-outline-primary" onclick='editSupplier(${JSON.stringify(row)})'>编辑</button>
+                        <button class="btn btn-sm btn-outline-danger" onclick="deleteSupplier('${row.supplier_code}')">删除</button>
+                    </td>
+                </tr>`;
+            });
+        }
+        $('#supplierTbody').html(html);
+    });
+}
+
+function openSupplierModal() {
+    resetForm('#supplierForm');
+    $('#supplierAction').val('add');
+    $('#supplier_code').prop('readonly', false);
+    supplierModal.show();
+}
+
+function editSupplier(row) {
+    $('#supplierAction').val('update');
+    $('#supplier_code').val(row.supplier_code).prop('readonly', true);
+    $('#supplier_name').val(row.supplier_name);
+    $('#credit_code').val(row.credit_code || '');
+    $('#address').val(row.address || '');
+    $('#contact').val(row.contact || '');
+    $('#phone').val(row.phone || '');
+    $('#bank_account').val(row.bank_account || '');
+    $('#supplier_level').val(row.supplier_level || 'B');
+    $('#coop_status').val(row.coop_status || '合作中');
+    $('#entry_date').val((row.entry_date || '').slice(0,10));
+    $('#remark').val(row.remark || '');
+    supplierModal.show();
+}
+
+function deleteSupplier(code) {
+    if (!confirm('确认删除该供应商吗？')) return;
+    apiPost('/api/supplier', { action: 'delete', supplier_code: code }, loadSuppliers);
+}
+
+$('#supplierForm').on('submit', function (e) {
+    e.preventDefault();
+    apiPost('/api/supplier', $(this).serialize(), function () {
+        supplierModal.hide();
+        loadSuppliers();
+    });
+});
+
+$(function () {
+    supplierModal = new bootstrap.Modal(document.getElementById('supplierModal'));
+    loadSuppliers();
+});
+</script>
+{% endblock %}

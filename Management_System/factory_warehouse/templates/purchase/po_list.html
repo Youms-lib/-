@@ -1,0 +1,217 @@
+{% extends 'base.html' %}
+
+{% block title %}采购订单管理{% endblock %}
+{% block page_title %}采购管理 / 采购订单与质检管理{% endblock %}
+{% block page_action %}
+<a class="btn btn-success" href="{{ url_for('po_add_page') }}">新增采购订单（明细版）</a>
+{% endblock %}
+
+{% block content %}
+<div class="card border-0 shadow-sm">
+    <div class="card-body">
+        <ul class="nav nav-tabs mb-3">
+            <li class="nav-item"><button class="nav-link active" data-bs-toggle="tab" data-bs-target="#tabPo" type="button">采购订单</button></li>
+            <li class="nav-item"><button class="nav-link" data-bs-toggle="tab" data-bs-target="#tabCheck" type="button">质检管理</button></li>
+        </ul>
+
+        <div class="tab-content">
+            <div class="tab-pane fade show active" id="tabPo">
+                <div class="d-flex gap-2 mb-3">
+                    <input id="poKeyword" class="form-control" placeholder="采购单号搜索">
+                    <button class="btn btn-primary" onclick="loadPo()">搜索</button>
+                    <button class="btn btn-success" onclick="openPoModal()">快速新增主单</button>
+                </div>
+                <div class="table-responsive">
+                    <table class="table table-striped table-hover align-middle">
+                        <thead><tr><th>采购单号</th><th>供应商</th><th>下单时间</th><th>总金额</th><th>状态</th><th>操作</th></tr></thead>
+                        <tbody id="poTbody"></tbody>
+                    </table>
+                </div>
+            </div>
+
+            <div class="tab-pane fade" id="tabCheck">
+                <div class="d-flex gap-2 mb-3">
+                    <input id="checkKeyword" class="form-control" placeholder="质检单号/采购单号">
+                    <button class="btn btn-primary" onclick="loadCheckOrders()">搜索</button>
+                    <button class="btn btn-success" onclick="openCheckModal()">新建质检单</button>
+                </div>
+                <div class="table-responsive">
+                    <table class="table table-striped table-hover align-middle">
+                        <thead><tr><th>质检单号</th><th>采购单号</th><th>质检结果</th><th>状态</th><th>操作</th></tr></thead>
+                        <tbody id="checkTbody"></tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="modal fade" id="poModal" tabindex="-1">
+    <div class="modal-dialog">
+        <form class="modal-content" id="poForm">
+            <div class="modal-header"><h5 class="modal-title">采购订单主单</h5><button type="button" class="btn-close" data-bs-dismiss="modal"></button></div>
+            <div class="modal-body">
+                <input type="hidden" name="action" id="poAction" value="add">
+                <div class="mb-2"><label class="form-label">采购单号（留空自动生成）</label><input class="form-control" name="po_no" id="po_no"></div>
+                <div class="mb-2"><label class="form-label required">供应商</label><select class="form-select" name="supplier_code" id="supplier_code" required></select></div>
+                <div class="mb-2"><label class="form-label">要求到货日期</label><input type="date" class="form-control" name="require_arrive_date" id="require_arrive_date"></div>
+                <div class="mb-2"><label class="form-label">付款条件</label><input class="form-control" name="payment_term" id="payment_term"></div>
+                <div class="mb-2"><label class="form-label">状态</label><select class="form-select" name="bill_status" id="po_bill_status"><option value="草稿">草稿</option><option value="待审">待审</option><option value="已审">已审</option><option value="驳回">驳回</option><option value="关闭">关闭</option></select></div>
+                <div class="mb-2"><label class="form-label">备注</label><input class="form-control" name="remark" id="po_remark"></div>
+            </div>
+            <div class="modal-footer"><button class="btn btn-success" type="submit">保存</button><button class="btn btn-secondary" type="button" data-bs-dismiss="modal">取消</button></div>
+        </form>
+    </div>
+</div>
+
+<div class="modal fade" id="checkModal" tabindex="-1">
+    <div class="modal-dialog">
+        <form class="modal-content" id="checkForm">
+            <div class="modal-header"><h5 class="modal-title">质检单</h5><button type="button" class="btn-close" data-bs-dismiss="modal"></button></div>
+            <div class="modal-body">
+                <input type="hidden" name="action" id="checkAction" value="add">
+                <div class="mb-2"><label class="form-label required">关联采购单</label><select class="form-select" name="rel_po_no" id="rel_po_no" required></select></div>
+                <div class="mb-2"><label class="form-label">到货日期</label><input type="date" class="form-control" name="arrive_date" id="arrive_date"></div>
+                <div class="mb-2"><label class="form-label required">质检员</label><select class="form-select" name="check_emp_code" id="check_emp_code" required></select></div>
+                <div class="mb-2"><label class="form-label">备注</label><input class="form-control" name="remark" id="check_remark"></div>
+            </div>
+            <div class="modal-footer"><button class="btn btn-success" type="submit">保存</button><button class="btn btn-secondary" type="button" data-bs-dismiss="modal">取消</button></div>
+        </form>
+    </div>
+</div>
+{% endblock %}
+
+{% block page_js %}
+<script>
+let poModal;
+let checkModal;
+
+function loadOptions() {
+    apiGet('/api/options', {}, function (res) {
+        fillSelect($('#supplier_code'), res.data.suppliers || [], 'supplier_code', 'supplier_name', '请选择供应商');
+        fillSelect($('#check_emp_code'), res.data.emps || [], 'emp_code', 'emp_name', '请选择质检员');
+
+        const poRows = (res.data.po_nos || []).filter(x => x.bill_status === '已审');
+        let poHtml = '<option value="">请选择已审核采购单</option>';
+        poRows.forEach(function (row) {
+            poHtml += `<option value="${row.po_no}">${row.po_no}</option>`;
+        });
+        $('#rel_po_no').html(poHtml);
+    });
+}
+
+function loadPo() {
+    apiGet('/api/po', { keyword: $('#poKeyword').val() }, function (res) {
+        const rows = res.data || [];
+        let html = rows.length ? '' : '<tr><td colspan="6" class="text-center text-muted">暂无数据</td></tr>';
+        rows.forEach(function (row) {
+            html += `
+            <tr>
+                <td>${row.po_no}</td><td>${row.supplier_name || row.supplier_code}</td><td>${row.order_date || ''}</td>
+                <td>${row.total_amount}</td><td>${row.bill_status}</td>
+                <td>
+                    <a class="btn btn-sm btn-outline-primary" href="/purchase/po/add?po_no=${row.po_no}">明细</a>
+                    <button class="btn btn-sm btn-outline-secondary" onclick='editPo(${JSON.stringify(row)})'>编辑</button>
+                    <button class="btn btn-sm btn-outline-success" onclick="auditPo('${row.po_no}','通过')">审核通过</button>
+                    <button class="btn btn-sm btn-outline-warning" onclick="auditPo('${row.po_no}','驳回')">驳回</button>
+                    <button class="btn btn-sm btn-outline-danger" onclick="deletePo('${row.po_no}')">删除</button>
+                </td>
+            </tr>`;
+        });
+        $('#poTbody').html(html);
+    });
+}
+
+function loadCheckOrders() {
+    apiGet('/api/check_order', { keyword: $('#checkKeyword').val() }, function (res) {
+        const rows = res.data || [];
+        let html = rows.length ? '' : '<tr><td colspan="5" class="text-center text-muted">暂无数据</td></tr>';
+        rows.forEach(function (row) {
+            html += `
+            <tr>
+                <td>${row.check_no}</td><td>${row.rel_po_no}</td><td>${row.check_result || ''}</td><td>${row.bill_status}</td>
+                <td>
+                    <button class="btn btn-sm btn-outline-success" onclick="finishCheck('${row.check_no}','合格')">判定合格</button>
+                    <button class="btn btn-sm btn-outline-warning" onclick="finishCheck('${row.check_no}','不合格')">判定不合格</button>
+                    <button class="btn btn-sm btn-outline-danger" onclick="deleteCheck('${row.check_no}')">删除</button>
+                </td>
+            </tr>`;
+        });
+        $('#checkTbody').html(html);
+    });
+}
+
+function openPoModal() {
+    resetForm('#poForm');
+    $('#poAction').val('add');
+    $('#po_no').prop('readonly', false);
+    $('#po_bill_status').val('草稿');
+    poModal.show();
+}
+
+function editPo(row) {
+    $('#poAction').val('update');
+    $('#po_no').val(row.po_no).prop('readonly', true);
+    $('#supplier_code').val(row.supplier_code);
+    $('#require_arrive_date').val((row.require_arrive_date || '').slice(0, 10));
+    $('#payment_term').val(row.payment_term || '');
+    $('#po_bill_status').val(row.bill_status || '草稿');
+    $('#po_remark').val(row.remark || '');
+    poModal.show();
+}
+
+function deletePo(poNo) {
+    if (!confirm('确认删除该采购单吗？')) return;
+    apiPost('/api/po', { action: 'delete', po_no: poNo }, loadPo);
+}
+
+function auditPo(poNo, result) {
+    apiPost('/api/po', { action: 'audit', po_no: poNo, result: result }, function () {
+        loadPo();
+        loadOptions();
+    });
+}
+
+function openCheckModal() {
+    resetForm('#checkForm');
+    $('#checkAction').val('add');
+    checkModal.show();
+}
+
+function finishCheck(checkNo, result) {
+    const remark = prompt('请输入质检说明：', result === '合格' ? '抽检合格，允许入库' : '检验不通过，退货处理');
+    if (remark === null) return;
+    apiPost('/api/check_order', { action: 'finish', check_no: checkNo, check_result: result, remark: remark }, loadCheckOrders);
+}
+
+function deleteCheck(checkNo) {
+    if (!confirm('确认删除该质检单吗？')) return;
+    apiPost('/api/check_order', { action: 'delete', check_no: checkNo }, loadCheckOrders);
+}
+
+$('#poForm').on('submit', function (e) {
+    e.preventDefault();
+    apiPost('/api/po', $(this).serialize(), function () {
+        poModal.hide();
+        loadPo();
+        loadOptions();
+    });
+});
+
+$('#checkForm').on('submit', function (e) {
+    e.preventDefault();
+    apiPost('/api/check_order', $(this).serialize(), function () {
+        checkModal.hide();
+        loadCheckOrders();
+    });
+});
+
+$(function () {
+    poModal = new bootstrap.Modal(document.getElementById('poModal'));
+    checkModal = new bootstrap.Modal(document.getElementById('checkModal'));
+    loadOptions();
+    loadPo();
+    loadCheckOrders();
+});
+</script>
+{% endblock %}

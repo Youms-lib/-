@@ -1,0 +1,164 @@
+{% extends 'base.html' %}
+
+{% block title %}部门管理{% endblock %}
+{% block page_title %}系统管理 / 部门管理{% endblock %}
+{% block page_action %}
+<button class="btn btn-success" onclick="openDeptModal()">新增部门</button>
+{% endblock %}
+
+{% block content %}
+<div class="card border-0 shadow-sm">
+    <div class="card-body">
+        <div class="row g-2 mb-3">
+            <div class="col-md-4">
+                <input id="keyword" class="form-control" placeholder="输入部门编号/名称搜索">
+            </div>
+            <div class="col-md-8">
+                <button class="btn btn-primary" onclick="loadDepts()">搜索</button>
+            </div>
+        </div>
+
+        <div class="table-responsive">
+            <table class="table table-striped table-hover align-middle">
+                <thead>
+                <tr>
+                    <th>部门编号</th>
+                    <th>部门名称</th>
+                    <th>负责人</th>
+                    <th>电话</th>
+                    <th>状态</th>
+                    <th>创建时间</th>
+                    <th>备注</th>
+                    <th>操作</th>
+                </tr>
+                </thead>
+                <tbody id="deptTbody"></tbody>
+            </table>
+        </div>
+    </div>
+</div>
+
+<div class="modal fade" id="deptModal" tabindex="-1">
+    <div class="modal-dialog">
+        <form class="modal-content" id="deptForm">
+            <div class="modal-header">
+                <h5 class="modal-title">部门信息</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <input type="hidden" name="action" id="deptAction" value="add">
+                <div class="mb-2">
+                    <label class="form-label required">部门编号</label>
+                    <input class="form-control" name="dept_code" id="dept_code" required>
+                </div>
+                <div class="mb-2">
+                    <label class="form-label required">部门名称</label>
+                    <input class="form-control" name="dept_name" id="dept_name" required>
+                </div>
+                <div class="mb-2">
+                    <label class="form-label">负责人</label>
+                    <select class="form-select" name="director_emp_code" id="director_emp_code"></select>
+                </div>
+                <div class="mb-2">
+                    <label class="form-label">联系电话</label>
+                    <input class="form-control" name="dept_phone" id="dept_phone">
+                </div>
+                <div class="mb-2">
+                    <label class="form-label">状态</label>
+                    <select class="form-select" name="dept_status" id="dept_status">
+                        <option value="有效">有效</option>
+                        <option value="禁用">禁用</option>
+                    </select>
+                </div>
+                <div class="mb-2">
+                    <label class="form-label">备注</label>
+                    <textarea class="form-control" name="remark" id="remark"></textarea>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="submit" class="btn btn-success">保存</button>
+                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">取消</button>
+            </div>
+        </form>
+    </div>
+</div>
+{% endblock %}
+
+{% block page_js %}
+<script>
+let deptModal;
+let empOptions = [];
+
+function loadOptions() {
+    apiGet('/api/options', {}, function (res) {
+        empOptions = res.data.emps || [];
+        fillSelect($('#director_emp_code'), empOptions, 'emp_code', 'emp_name', '请选择负责人');
+    });
+}
+
+function loadDepts() {
+    apiGet('/api/dept', { keyword: $('#keyword').val() }, function (res) {
+        const rows = res.data || [];
+        let html = '';
+        if (!rows.length) {
+            html = '<tr><td colspan="8" class="text-center text-muted">暂无数据</td></tr>';
+        } else {
+            rows.forEach(function (row) {
+                html += `
+                <tr>
+                    <td>${row.dept_code}</td>
+                    <td>${row.dept_name}</td>
+                    <td>${row.director_emp_code || ''}</td>
+                    <td>${row.dept_phone || ''}</td>
+                    <td><span class="badge ${row.dept_status === '有效' ? 'bg-success' : 'bg-secondary'}">${row.dept_status}</span></td>
+                    <td>${row.create_time || ''}</td>
+                    <td>${row.remark || ''}</td>
+                    <td>
+                        <button class="btn btn-sm btn-outline-primary" onclick='editDept(${JSON.stringify(row)})'>编辑</button>
+                        <button class="btn btn-sm btn-outline-danger" onclick="deleteDept('${row.dept_code}')">删除</button>
+                    </td>
+                </tr>`;
+            });
+        }
+        $('#deptTbody').html(html);
+    });
+}
+
+function openDeptModal() {
+    resetForm('#deptForm');
+    $('#deptAction').val('add');
+    $('#dept_code').prop('readonly', false);
+    deptModal.show();
+}
+
+function editDept(row) {
+    $('#deptAction').val('update');
+    $('#dept_code').val(row.dept_code).prop('readonly', true);
+    $('#dept_name').val(row.dept_name);
+    $('#director_emp_code').val(row.director_emp_code || '');
+    $('#dept_phone').val(row.dept_phone || '');
+    $('#dept_status').val(row.dept_status || '有效');
+    $('#remark').val(row.remark || '');
+    deptModal.show();
+}
+
+function deleteDept(deptCode) {
+    if (!confirm('确认删除该部门吗？')) return;
+    apiPost('/api/dept', { action: 'delete', dept_code: deptCode }, loadDepts);
+}
+
+$('#deptForm').on('submit', function (e) {
+    e.preventDefault();
+    apiPost('/api/dept', $(this).serialize(), function () {
+        deptModal.hide();
+        loadDepts();
+    });
+});
+
+$(function () {
+    deptModal = new bootstrap.Modal(document.getElementById('deptModal'));
+    loadOptions();
+    loadDepts();
+});
+</script>
+{% endblock %}

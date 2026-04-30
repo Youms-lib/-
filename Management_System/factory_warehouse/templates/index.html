@@ -1,0 +1,179 @@
+{% extends 'base.html' %}
+
+{% block title %}系统首页{% endblock %}
+{% block page_title %}系统首页 / 数据概览{% endblock %}
+
+{% block content %}
+<div class="row g-3 mb-3" id="statsCards">
+    <div class="col-md-4 col-xl-2">
+        <div class="card dashboard-card border-0 shadow-sm h-100">
+            <div class="card-body">
+                <div class="text-muted">物料总数</div>
+                <div class="display-6 fw-bold" id="materialCount">0</div>
+            </div>
+        </div>
+    </div>
+    <div class="col-md-4 col-xl-2">
+        <div class="card dashboard-card border-0 shadow-sm h-100">
+            <div class="card-body">
+                <div class="text-muted">供应商总数</div>
+                <div class="display-6 fw-bold" id="supplierCount">0</div>
+            </div>
+        </div>
+    </div>
+    <div class="col-md-4 col-xl-2">
+        <div class="card dashboard-card border-0 shadow-sm h-100">
+            <div class="card-body">
+                <div class="text-muted">采购单数</div>
+                <div class="display-6 fw-bold" id="poCount">0</div>
+            </div>
+        </div>
+    </div>
+    <div class="col-md-4 col-xl-2">
+        <div class="card dashboard-card border-0 shadow-sm h-100">
+            <div class="card-body">
+                <div class="text-muted">入库单数</div>
+                <div class="display-6 fw-bold" id="inCount">0</div>
+            </div>
+        </div>
+    </div>
+    <div class="col-md-4 col-xl-2">
+        <div class="card dashboard-card border-0 shadow-sm h-100">
+            <div class="card-body">
+                <div class="text-muted">出库单数</div>
+                <div class="display-6 fw-bold" id="outCount">0</div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="row g-3">
+    <div class="col-lg-7">
+        <div class="card border-0 shadow-sm">
+            <div class="card-header bg-white fw-bold">低库存预警（低于安全库存自动标红）</div>
+            <div class="card-body table-responsive">
+                <table class="table table-hover align-middle">
+                    <thead>
+                    <tr>
+                        <th>物料编码</th>
+                        <th>物料名称</th>
+                        <th>安全库存</th>
+                        <th>当前库存</th>
+                    </tr>
+                    </thead>
+                    <tbody id="lowStockTbody"></tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+
+    <div class="col-lg-5" id="finance-panel">
+        <div class="card border-0 shadow-sm">
+            <div class="card-header bg-white d-flex justify-content-between align-items-center">
+                <span class="fw-bold">财务审批中心（待审单据）</span>
+                <button class="btn btn-sm btn-outline-primary" onclick="loadFinancePending()">刷新</button>
+            </div>
+            <div class="card-body table-responsive">
+                <table class="table table-sm table-striped align-middle">
+                    <thead>
+                    <tr>
+                        <th>单据类型</th>
+                        <th>单号</th>
+                        <th>状态</th>
+                        <th>操作</th>
+                    </tr>
+                    </thead>
+                    <tbody id="financePendingTbody"></tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block page_js %}
+<script>
+function loadDashboard() {
+    apiGet('/api/dashboard', {}, function (res) {
+        $('#materialCount').text(res.data.stats.material_count);
+        $('#supplierCount').text(res.data.stats.supplier_count);
+        $('#poCount').text(res.data.stats.po_count);
+        $('#inCount').text(res.data.stats.in_count);
+        $('#outCount').text(res.data.stats.out_count);
+
+        const lowRows = res.data.low_stock || [];
+        let html = '';
+        if (lowRows.length === 0) {
+            html = '<tr><td colspan="4" class="text-center text-muted">暂无低库存预警</td></tr>';
+        } else {
+            lowRows.forEach(function (item) {
+                html += `
+                    <tr class="table-danger">
+                        <td>${item.material_code}</td>
+                        <td>${item.material_name}</td>
+                        <td>${item.safe_qty}</td>
+                        <td class="fw-bold text-danger">${item.balance_qty}</td>
+                    </tr>
+                `;
+            });
+        }
+        $('#lowStockTbody').html(html);
+
+        renderFinancePendingRows(res.data.pending_audit || []);
+    });
+}
+
+function loadFinancePending() {
+    apiGet('/api/finance_approval', {}, function (res) {
+        renderFinancePendingRows(res.data || []);
+    });
+}
+
+function renderFinancePendingRows(rows) {
+    let html = '';
+    if (!rows.length) {
+        html = '<tr><td colspan="4" class="text-center text-muted">当前无待审单据</td></tr>';
+    } else {
+        rows.forEach(function (item) {
+            html += `
+                <tr>
+                    <td>${item.bill_type}</td>
+                    <td>${item.bill_no}</td>
+                    <td><span class="badge bg-warning text-dark">${item.bill_status}</span></td>
+                    <td>
+                        <button class="btn btn-sm btn-success" onclick="doFinanceApproval('${item.bill_table || ''}','${item.bill_no}','通过')">通过</button>
+                        <button class="btn btn-sm btn-outline-danger" onclick="doFinanceApproval('${item.bill_table || ''}','${item.bill_no}','驳回')">驳回</button>
+                    </td>
+                </tr>
+            `;
+        });
+    }
+    $('#financePendingTbody').html(html);
+}
+
+function doFinanceApproval(billTable, billNo, result) {
+    if (!billTable) {
+        showToast('该待审记录来源于首页汇总列表，请点刷新后再审批', 'warning');
+        return;
+    }
+    const opinion = prompt('请输入审批意见：', result === '通过' ? '同意' : '不同意');
+    if (opinion === null) {
+        return;
+    }
+
+    apiPost('/api/finance_approval', {
+        bill_table: billTable,
+        bill_no: billNo,
+        result: result,
+        opinion: opinion
+    }, function () {
+        loadFinancePending();
+        loadDashboard();
+    });
+}
+
+$(function () {
+    loadDashboard();
+});
+</script>
+{% endblock %}

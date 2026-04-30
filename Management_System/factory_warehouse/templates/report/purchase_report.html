@@ -1,0 +1,44 @@
+{% extends 'base.html' %}
+
+{% block title %}采购统计报表{% endblock %}
+{% block page_title %}统计报表 / 采购统计报表{% endblock %}
+
+{% block content %}
+<div class="card border-0 shadow-sm"><div class="card-body">
+    <div class="d-flex gap-2 mb-3">
+        <button class="btn btn-primary" onclick="loadPurchaseReport()">刷新数据</button>
+    </div>
+    <div class="table-responsive">
+        <table class="table table-striped table-hover align-middle">
+            <thead><tr><th>统计月份</th><th>供应商编码</th><th>供应商名称</th><th>采购单数</th><th>采购总金额</th></tr></thead>
+            <tbody id="purchaseReportTbody"></tbody>
+        </table>
+    </div>
+</div></div>
+{% endblock %}
+
+{% block page_js %}
+<script>
+function loadPurchaseReport() {
+    apiGet('/api/report/purchase', {}, function (res) {
+        const rows = res.data || [];
+        let html = rows.length ? '' : '<tr><td colspan="5" class="text-center text-muted">暂无报表数据</td></tr>';
+        rows.forEach(function (row) {
+            html += `
+            <tr>
+                <td>${row.stat_month}</td>
+                <td>${row.supplier_code}</td>
+                <td>${row.supplier_name || ''}</td>
+                <td>${row.po_count}</td>
+                <td class="fw-bold text-primary">${row.total_amount}</td>
+            </tr>`;
+        });
+        $('#purchaseReportTbody').html(html);
+    });
+}
+
+$(function () {
+    loadPurchaseReport();
+});
+</script>
+{% endblock %}

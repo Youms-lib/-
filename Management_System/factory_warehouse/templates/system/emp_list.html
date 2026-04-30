@@ -1,0 +1,133 @@
+{% extends 'base.html' %}
+
+{% block title %}员工管理{% endblock %}
+{% block page_title %}系统管理 / 员工用户管理{% endblock %}
+{% block page_action %}
+<button class="btn btn-success" onclick="openEmpModal()">新增员工</button>
+{% endblock %}
+
+{% block content %}
+<div class="card border-0 shadow-sm">
+    <div class="card-body">
+        <div class="row g-2 mb-3">
+            <div class="col-md-4"><input id="keyword" class="form-control" placeholder="工号/姓名/账号"></div>
+            <div class="col-md-8"><button class="btn btn-primary" onclick="loadEmps()">搜索</button></div>
+        </div>
+
+        <div class="table-responsive">
+            <table class="table table-hover table-striped align-middle">
+                <thead>
+                <tr>
+                    <th>工号</th><th>姓名</th><th>性别</th><th>部门</th><th>岗位</th>
+                    <th>电话</th><th>账号</th><th>状态</th><th>操作</th>
+                </tr>
+                </thead>
+                <tbody id="empTbody"></tbody>
+            </table>
+        </div>
+    </div>
+</div>
+
+<div class="modal fade" id="empModal" tabindex="-1">
+    <div class="modal-dialog modal-lg">
+        <form class="modal-content" id="empForm">
+            <div class="modal-header"><h5 class="modal-title">员工信息</h5><button type="button" class="btn-close" data-bs-dismiss="modal"></button></div>
+            <div class="modal-body">
+                <input type="hidden" name="action" id="empAction" value="add">
+                <div class="row g-2">
+                    <div class="col-md-4"><label class="form-label required">工号</label><input class="form-control" name="emp_code" id="emp_code" required></div>
+                    <div class="col-md-4"><label class="form-label required">姓名</label><input class="form-control" name="emp_name" id="emp_name" required></div>
+                    <div class="col-md-4"><label class="form-label">性别</label><select class="form-select" name="sex" id="sex"><option value="男">男</option><option value="女">女</option></select></div>
+                    <div class="col-md-4"><label class="form-label required">部门</label><select class="form-select" name="dept_code" id="dept_code" required></select></div>
+                    <div class="col-md-4"><label class="form-label">岗位</label><input class="form-control" name="post" id="post"></div>
+                    <div class="col-md-4"><label class="form-label">电话</label><input class="form-control" name="phone" id="phone"></div>
+                    <div class="col-md-4"><label class="form-label">入职日期</label><input type="date" class="form-control" name="entry_date" id="entry_date"></div>
+                    <div class="col-md-4"><label class="form-label required">登录账号</label><input class="form-control" name="account" id="account" required></div>
+                    <div class="col-md-4"><label class="form-label">登录密码（编辑可留空）</label><input type="password" class="form-control" name="password" id="password"></div>
+                    <div class="col-md-4"><label class="form-label">状态</label><select class="form-select" name="account_status" id="account_status"><option value="启用">启用</option><option value="禁用">禁用</option></select></div>
+                    <div class="col-md-8"><label class="form-label">备注</label><input class="form-control" name="remark" id="remark"></div>
+                </div>
+            </div>
+            <div class="modal-footer"><button class="btn btn-success" type="submit">保存</button><button class="btn btn-secondary" type="button" data-bs-dismiss="modal">取消</button></div>
+        </form>
+    </div>
+</div>
+{% endblock %}
+
+{% block page_js %}
+<script>
+let empModal;
+function loadOptions() {
+    apiGet('/api/options', {}, function (res) {
+        fillSelect($('#dept_code'), res.data.depts || [], 'dept_code', 'dept_name', '请选择部门');
+    });
+}
+
+function loadEmps() {
+    apiGet('/api/emp', { keyword: $('#keyword').val() }, function (res) {
+        const rows = res.data || [];
+        let html = '';
+        if (!rows.length) {
+            html = '<tr><td colspan="9" class="text-center text-muted">暂无数据</td></tr>';
+        } else {
+            rows.forEach(function (row) {
+                html += `
+                <tr>
+                    <td>${row.emp_code}</td><td>${row.emp_name}</td><td>${row.sex || ''}</td>
+                    <td>${row.dept_name || row.dept_code}</td><td>${row.post || ''}</td><td>${row.phone || ''}</td>
+                    <td>${row.account}</td>
+                    <td><span class="badge ${row.account_status === '启用' ? 'bg-success' : 'bg-secondary'}">${row.account_status}</span></td>
+                    <td>
+                        <button class="btn btn-sm btn-outline-primary" onclick='editEmp(${JSON.stringify(row)})'>编辑</button>
+                        <button class="btn btn-sm btn-outline-danger" onclick="deleteEmp('${row.emp_code}')">删除</button>
+                    </td>
+                </tr>`;
+            });
+        }
+        $('#empTbody').html(html);
+    });
+}
+
+function openEmpModal() {
+    resetForm('#empForm');
+    $('#empAction').val('add');
+    $('#emp_code').prop('readonly', false);
+    empModal.show();
+}
+
+function editEmp(row) {
+    $('#empAction').val('update');
+    $('#emp_code').val(row.emp_code).prop('readonly', true);
+    $('#emp_name').val(row.emp_name);
+    $('#sex').val(row.sex || '男');
+    $('#dept_code').val(row.dept_code);
+    $('#post').val(row.post || '');
+    $('#phone').val(row.phone || '');
+    $('#entry_date').val((row.entry_date || '').slice(0, 10));
+    $('#account').val(row.account);
+    $('#password').val('');
+    $('#account_status').val(row.account_status || '启用');
+    $('#remark').val(row.remark || '');
+    empModal.show();
+}
+
+function deleteEmp(empCode) {
+    if (!confirm('确认删除该员工吗？')) return;
+    apiPost('/api/emp', { action: 'delete', emp_code: empCode }, loadEmps);
+}
+
+$('#empForm').on('submit', function (e) {
+    e.preventDefault();
+    apiPost('/api/emp', $(this).serialize(), function () {
+        empModal.hide();
+        loadEmps();
+    });
+});
+
+$(function () {
+    empModal = new bootstrap.Modal(document.getElementById('empModal'));
+    loadOptions();
+    loadEmps();
+});
+</script>
+{% endblock %}

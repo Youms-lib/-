@@ -1,0 +1,202 @@
+{% extends 'base.html' %}
+
+{% block title %}入库单管理{% endblock %}
+{% block page_title %}库存管理 / 入库单管理{% endblock %}
+{% block page_action %}<button class="btn btn-success" onclick="openInModal()">新增入库单</button>{% endblock %}
+
+{% block content %}
+<div class="row g-3">
+    <div class="col-lg-7">
+        <div class="card border-0 shadow-sm h-100"><div class="card-body">
+            <div class="d-flex gap-2 mb-3">
+                <input id="inKeyword" class="form-control" placeholder="入库单号">
+                <button class="btn btn-primary" onclick="loadInOrders()">搜索</button>
+            </div>
+            <div class="table-responsive">
+                <table class="table table-striped table-hover align-middle">
+                    <thead><tr><th>入库单号</th><th>采购单</th><th>仓库</th><th>总数量</th><th>状态</th><th>操作</th></tr></thead>
+                    <tbody id="inTbody"></tbody>
+                </table>
+            </div>
+        </div></div>
+    </div>
+
+    <div class="col-lg-5">
+        <div class="card border-0 shadow-sm h-100"><div class="card-body">
+            <div class="d-flex justify-content-between align-items-center mb-2">
+                <h6 class="mb-0">入库明细</h6>
+                <button class="btn btn-sm btn-success" onclick="openInDetailModal()">新增明细</button>
+            </div>
+            <div class="table-responsive">
+                <table class="table table-sm table-striped align-middle">
+                    <thead><tr><th>ID</th><th>物料</th><th>数量</th><th>库位</th><th>操作</th></tr></thead>
+                    <tbody id="inDetailTbody"></tbody>
+                </table>
+            </div>
+            <div class="alert alert-info small mb-0">先选中左侧入库单，再维护明细；审核后会自动写库存台账。</div>
+        </div></div>
+    </div>
+</div>
+
+<div class="modal fade" id="inModal" tabindex="-1">
+    <div class="modal-dialog"><form class="modal-content" id="inForm">
+        <div class="modal-header"><h5 class="modal-title">入库单主信息</h5><button type="button" class="btn-close" data-bs-dismiss="modal"></button></div>
+        <div class="modal-body">
+            <input type="hidden" name="action" value="add">
+            <div class="mb-2"><label class="form-label required">关联采购单（已审核）</label><select class="form-select" name="rel_po_no" id="rel_po_no" required></select></div>
+            <div class="mb-2"><label class="form-label required">关联质检单</label><select class="form-select" name="rel_check_no" id="rel_check_no" required></select></div>
+            <div class="mb-2"><label class="form-label required">供应商</label><select class="form-select" name="supplier_code" id="supplier_code" required></select></div>
+            <div class="mb-2"><label class="form-label required">入库仓库</label><select class="form-select" name="warehouse_code" id="warehouse_code" required></select></div>
+            <div class="mb-2"><label class="form-label">备注</label><input class="form-control" name="remark" id="in_remark"></div>
+        </div>
+        <div class="modal-footer"><button class="btn btn-success" type="submit">保存</button><button class="btn btn-secondary" type="button" data-bs-dismiss="modal">取消</button></div>
+    </form></div>
+</div>
+
+<div class="modal fade" id="inDetailModal" tabindex="-1">
+    <div class="modal-dialog"><form class="modal-content" id="inDetailForm">
+        <div class="modal-header"><h5 class="modal-title">入库明细</h5><button type="button" class="btn-close" data-bs-dismiss="modal"></button></div>
+        <div class="modal-body">
+            <input type="hidden" name="action" value="add">
+            <input type="hidden" name="in_no" id="detail_in_no">
+            <div class="mb-2"><label class="form-label required">物料</label><select class="form-select" name="material_code" id="material_code" required></select></div>
+            <div class="mb-2"><label class="form-label required">数量</label><input type="number" step="0.01" class="form-control" name="in_qty" id="in_qty" required></div>
+            <div class="mb-2"><label class="form-label required">库位</label><select class="form-select" name="location_code" id="location_code" required></select></div>
+            <div class="mb-2"><label class="form-label required">单价</label><input type="number" step="0.0001" class="form-control" name="unit_price" id="unit_price" required></div>
+            <div class="mb-2"><label class="form-label">备注</label><input class="form-control" name="remark" id="in_detail_remark"></div>
+        </div>
+        <div class="modal-footer"><button class="btn btn-success" type="submit">保存明细</button><button class="btn btn-secondary" type="button" data-bs-dismiss="modal">取消</button></div>
+    </form></div>
+</div>
+{% endblock %}
+
+{% block page_js %}
+<script>
+let inModal;
+let inDetailModal;
+let currentInNo = '';
+
+function loadOptions() {
+    apiGet('/api/options', {}, function (res) {
+        const poRows = (res.data.po_nos || []).filter(x => x.bill_status === '已审');
+        fillSelect($('#rel_po_no'), poRows, 'po_no', 'po_no', '请选择采购单');
+
+        const checkRows = res.data.check_nos || [];
+        let checkHtml = '<option value="">请选择质检单</option>';
+        checkRows.forEach(function (x) {
+            checkHtml += `<option value="${x.check_no}">${x.check_no}（${x.check_result || '未判定'}）</option>`;
+        });
+        $('#rel_check_no').html(checkHtml);
+
+        fillSelect($('#supplier_code'), res.data.suppliers || [], 'supplier_code', 'supplier_name', '请选择供应商');
+        fillSelect($('#warehouse_code'), res.data.warehouses || [], 'warehouse_code', 'warehouse_name', '请选择仓库');
+        fillSelect($('#material_code'), res.data.materials || [], 'material_code', 'material_name', '请选择物料');
+        fillSelect($('#location_code'), res.data.locations || [], 'location_code', 'location_code', '请选择库位');
+    });
+}
+
+function loadInOrders() {
+    apiGet('/api/in_order', { keyword: $('#inKeyword').val() }, function (res) {
+        const rows = res.data || [];
+        let html = rows.length ? '' : '<tr><td colspan="6" class="text-center text-muted">暂无数据</td></tr>';
+        rows.forEach(function (row) {
+            html += `
+            <tr class="${currentInNo === row.in_no ? 'table-info' : ''}" onclick="selectInNo('${row.in_no}')">
+                <td>${row.in_no}</td><td>${row.rel_po_no}</td><td>${row.warehouse_name || row.warehouse_code}</td><td>${row.total_qty}</td><td>${row.bill_status}</td>
+                <td>
+                    <button class="btn btn-sm btn-outline-success" onclick="event.stopPropagation();auditInOrder('${row.in_no}')">审核</button>
+                    <button class="btn btn-sm btn-outline-danger" onclick="event.stopPropagation();deleteInOrder('${row.in_no}')">删除</button>
+                </td>
+            </tr>`;
+        });
+        $('#inTbody').html(html);
+    });
+}
+
+function selectInNo(inNo) {
+    currentInNo = inNo;
+    loadInOrders();
+    loadInDetails();
+}
+
+function loadInDetails() {
+    if (!currentInNo) {
+        $('#inDetailTbody').html('<tr><td colspan="5" class="text-center text-muted">请先选择入库单</td></tr>');
+        return;
+    }
+    apiGet('/api/in_order_detail', { in_no: currentInNo }, function (res) {
+        const rows = res.data || [];
+        let html = rows.length ? '' : '<tr><td colspan="5" class="text-center text-muted">暂无明细</td></tr>';
+        rows.forEach(function (row) {
+            html += `
+            <tr>
+                <td>${row.detail_id}</td><td>${row.material_name || row.material_code}</td><td>${row.in_qty}</td><td>${row.location_code}</td>
+                <td><button class="btn btn-sm btn-outline-danger" onclick="deleteInDetail(${row.detail_id})">删除</button></td>
+            </tr>`;
+        });
+        $('#inDetailTbody').html(html);
+    });
+}
+
+function openInModal() { resetForm('#inForm'); inModal.show(); }
+
+function openInDetailModal() {
+    if (!currentInNo) {
+        showToast('请先选择入库单', 'warning');
+        return;
+    }
+    resetForm('#inDetailForm');
+    $('#detail_in_no').val(currentInNo);
+    inDetailModal.show();
+}
+
+function deleteInOrder(inNo) {
+    if (!confirm('确认删除该入库单吗？')) return;
+    apiPost('/api/in_order', { action: 'delete', in_no: inNo }, function () {
+        if (currentInNo === inNo) currentInNo = '';
+        loadInOrders();
+        loadInDetails();
+    });
+}
+
+function auditInOrder(inNo) {
+    if (!confirm('确认审核该入库单吗？审核后自动记库存台账。')) return;
+    apiPost('/api/in_order', { action: 'audit', in_no: inNo }, function () {
+        loadInOrders();
+        loadInDetails();
+    });
+}
+
+function deleteInDetail(detailId) {
+    if (!confirm('确认删除该明细吗？')) return;
+    apiPost('/api/in_order_detail', { action: 'delete', detail_id: detailId, in_no: currentInNo }, loadInDetails);
+}
+
+$('#inForm').on('submit', function (e) {
+    e.preventDefault();
+    apiPost('/api/in_order', $(this).serialize(), function (res) {
+        inModal.hide();
+        currentInNo = res.data.in_no;
+        loadInOrders();
+        loadInDetails();
+    });
+});
+
+$('#inDetailForm').on('submit', function (e) {
+    e.preventDefault();
+    apiPost('/api/in_order_detail', $(this).serialize(), function () {
+        inDetailModal.hide();
+        loadInDetails();
+        loadInOrders();
+    });
+});
+
+$(function () {
+    inModal = new bootstrap.Modal(document.getElementById('inModal'));
+    inDetailModal = new bootstrap.Modal(document.getElementById('inDetailModal'));
+    loadOptions();
+    loadInOrders();
+    loadInDetails();
+});
+</script>
+{% endblock %}

@@ -1,0 +1,106 @@
+{% extends 'base.html' %}
+
+{% block title %}物料分类管理{% endblock %}
+{% block page_title %}基础信息管理 / 物料分类管理{% endblock %}
+{% block page_action %}<button class="btn btn-success" onclick="openTypeModal()">新增分类</button>{% endblock %}
+
+{% block content %}
+<div class="card border-0 shadow-sm"><div class="card-body">
+    <div class="row g-2 mb-3">
+        <div class="col-md-4"><input id="keyword" class="form-control" placeholder="分类编码/分类名称"></div>
+        <div class="col-md-8"><button class="btn btn-primary" onclick="loadTypes()">搜索</button></div>
+    </div>
+    <div class="table-responsive">
+        <table class="table table-striped table-hover align-middle">
+            <thead><tr><th>编码</th><th>名称</th><th>上级编码</th><th>层级</th><th>状态</th><th>备注</th><th>操作</th></tr></thead>
+            <tbody id="typeTbody"></tbody>
+        </table>
+    </div>
+</div></div>
+
+<div class="modal fade" id="typeModal" tabindex="-1">
+    <div class="modal-dialog">
+        <form class="modal-content" id="typeForm">
+            <div class="modal-header"><h5 class="modal-title">物料分类</h5><button type="button" class="btn-close" data-bs-dismiss="modal"></button></div>
+            <div class="modal-body">
+                <input type="hidden" id="typeAction" name="action" value="add">
+                <div class="mb-2"><label class="form-label required">分类编码</label><input class="form-control" id="type_code" name="type_code" required></div>
+                <div class="mb-2"><label class="form-label required">分类名称</label><input class="form-control" id="type_name" name="type_name" required></div>
+                <div class="mb-2"><label class="form-label">上级分类</label><select class="form-select" id="parent_type_code" name="parent_type_code"></select></div>
+                <div class="mb-2"><label class="form-label required">层级</label><select class="form-select" id="type_level" name="type_level" required><option value="1">1级</option><option value="2">2级</option><option value="3">3级</option><option value="4">4级</option></select></div>
+                <div class="mb-2"><label class="form-label">状态</label><select class="form-select" id="type_status" name="type_status"><option value="有效">有效</option><option value="禁用">禁用</option></select></div>
+                <div class="mb-2"><label class="form-label">备注</label><input class="form-control" id="remark" name="remark"></div>
+            </div>
+            <div class="modal-footer"><button class="btn btn-success" type="submit">保存</button><button class="btn btn-secondary" type="button" data-bs-dismiss="modal">取消</button></div>
+        </form>
+    </div>
+</div>
+{% endblock %}
+
+{% block page_js %}
+<script>
+let typeModal;
+let allTypes = [];
+
+function loadTypes() {
+    apiGet('/api/material_type', { keyword: $('#keyword').val() }, function (res) {
+        allTypes = res.data || [];
+        fillSelect($('#parent_type_code'), allTypes, 'type_code', 'type_name', '无上级分类');
+        let html = '';
+        if (!allTypes.length) {
+            html = '<tr><td colspan="7" class="text-center text-muted">暂无数据</td></tr>';
+        } else {
+            allTypes.forEach(function (row) {
+                html += `
+                <tr>
+                    <td>${row.type_code}</td><td>${row.type_name}</td><td>${row.parent_type_code || ''}</td>
+                    <td>${row.type_level}</td><td><span class="badge ${row.type_status === '有效' ? 'bg-success':'bg-secondary'}">${row.type_status}</span></td>
+                    <td>${row.remark || ''}</td>
+                    <td>
+                        <button class="btn btn-sm btn-outline-primary" onclick='editType(${JSON.stringify(row)})'>编辑</button>
+                        <button class="btn btn-sm btn-outline-danger" onclick="deleteType('${row.type_code}')">删除</button>
+                    </td>
+                </tr>`;
+            });
+        }
+        $('#typeTbody').html(html);
+    });
+}
+
+function openTypeModal() {
+    resetForm('#typeForm');
+    $('#typeAction').val('add');
+    $('#type_code').prop('readonly', false);
+    typeModal.show();
+}
+
+function editType(row) {
+    $('#typeAction').val('update');
+    $('#type_code').val(row.type_code).prop('readonly', true);
+    $('#type_name').val(row.type_name);
+    $('#parent_type_code').val(row.parent_type_code || '');
+    $('#type_level').val(String(row.type_level));
+    $('#type_status').val(row.type_status || '有效');
+    $('#remark').val(row.remark || '');
+    typeModal.show();
+}
+
+function deleteType(typeCode) {
+    if (!confirm('确认删除该分类吗？')) return;
+    apiPost('/api/material_type', { action: 'delete', type_code: typeCode }, loadTypes);
+}
+
+$('#typeForm').on('submit', function (e) {
+    e.preventDefault();
+    apiPost('/api/material_type', $(this).serialize(), function () {
+        typeModal.hide();
+        loadTypes();
+    });
+});
+
+$(function () {
+    typeModal = new bootstrap.Modal(document.getElementById('typeModal'));
+    loadTypes();
+});
+</script>
+{% endblock %}

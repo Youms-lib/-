@@ -1,0 +1,114 @@
+{% extends 'base.html' %}
+
+{% block title %}物料需求申请{% endblock %}
+{% block page_title %}采购管理 / 物料需求申请{% endblock %}
+{% block page_action %}<button class="btn btn-success" onclick="openApplyModal()">新建申请单</button>{% endblock %}
+
+{% block content %}
+<div class="card border-0 shadow-sm"><div class="card-body">
+    <div class="row g-2 mb-3">
+        <div class="col-md-4"><input id="keyword" class="form-control" placeholder="申请单号"></div>
+        <div class="col-md-8"><button class="btn btn-primary" onclick="loadApply()">搜索</button></div>
+    </div>
+    <div class="table-responsive">
+        <table class="table table-striped table-hover align-middle">
+            <thead><tr><th>申请单号</th><th>申请部门</th><th>申请人</th><th>申请时间</th><th>总数量</th><th>状态</th><th>审核意见</th><th>操作</th></tr></thead>
+            <tbody id="applyTbody"></tbody>
+        </table>
+    </div>
+</div></div>
+
+<div class="modal fade" id="applyModal" tabindex="-1">
+    <div class="modal-dialog"><form class="modal-content" id="applyForm">
+        <div class="modal-header"><h5 class="modal-title">需求申请单</h5><button type="button" class="btn-close" data-bs-dismiss="modal"></button></div>
+        <div class="modal-body">
+            <input type="hidden" id="applyAction" name="action" value="add">
+            <div class="mb-2"><label class="form-label">申请单号（可空，系统自动生成）</label><input class="form-control" id="apply_no" name="apply_no"></div>
+            <div class="mb-2"><label class="form-label required">申请部门</label><select class="form-select" id="dept_code" name="dept_code" required></select></div>
+            <div class="mb-2"><label class="form-label required">申请人</label><select class="form-select" id="emp_code" name="emp_code" required></select></div>
+            <div class="mb-2"><label class="form-label required">申请总数量</label><input type="number" step="0.01" class="form-control" id="total_qty" name="total_qty" required></div>
+            <div class="mb-2"><label class="form-label">单据状态</label><select class="form-select" id="bill_status" name="bill_status"><option value="草稿">草稿</option><option value="待审">待审</option><option value="已审">已审</option><option value="驳回">驳回</option><option value="作废">作废</option></select></div>
+            <div class="mb-2"><label class="form-label">备注</label><input class="form-control" id="remark" name="remark"></div>
+        </div>
+        <div class="modal-footer"><button class="btn btn-success" type="submit">保存</button><button class="btn btn-secondary" type="button" data-bs-dismiss="modal">取消</button></div>
+    </form></div>
+</div>
+{% endblock %}
+
+{% block page_js %}
+<script>
+let applyModal;
+
+function loadOptions() {
+    apiGet('/api/options', {}, function (res) {
+        fillSelect($('#dept_code'), res.data.depts || [], 'dept_code', 'dept_name', '请选择部门');
+        fillSelect($('#emp_code'), res.data.emps || [], 'emp_code', 'emp_name', '请选择申请人');
+    });
+}
+
+function loadApply() {
+    apiGet('/api/material_apply', { keyword: $('#keyword').val() }, function (res) {
+        const rows = res.data || [];
+        let html = rows.length ? '' : '<tr><td colspan="8" class="text-center text-muted">暂无数据</td></tr>';
+        rows.forEach(function (row) {
+            html += `
+            <tr>
+                <td>${row.apply_no}</td><td>${row.dept_name || row.dept_code}</td><td>${row.emp_name || row.emp_code}</td>
+                <td>${row.apply_date || ''}</td><td>${row.total_qty}</td><td>${row.bill_status}</td><td>${row.audit_remark || ''}</td>
+                <td>
+                    <button class="btn btn-sm btn-outline-primary" onclick='editApply(${JSON.stringify(row)})'>编辑</button>
+                    <button class="btn btn-sm btn-outline-success" onclick="auditApply('${row.apply_no}','通过')">审核通过</button>
+                    <button class="btn btn-sm btn-outline-warning" onclick="auditApply('${row.apply_no}','驳回')">驳回</button>
+                    <button class="btn btn-sm btn-outline-danger" onclick="deleteApply('${row.apply_no}')">删除</button>
+                </td>
+            </tr>`;
+        });
+        $('#applyTbody').html(html);
+    });
+}
+
+function openApplyModal() {
+    resetForm('#applyForm');
+    $('#applyAction').val('add');
+    $('#apply_no').prop('readonly', false);
+    $('#bill_status').val('草稿');
+    applyModal.show();
+}
+
+function editApply(row) {
+    $('#applyAction').val('update');
+    $('#apply_no').val(row.apply_no).prop('readonly', true);
+    $('#dept_code').val(row.dept_code);
+    $('#emp_code').val(row.emp_code);
+    $('#total_qty').val(row.total_qty);
+    $('#bill_status').val(row.bill_status || '草稿');
+    $('#remark').val(row.remark || '');
+    applyModal.show();
+}
+
+function deleteApply(no) {
+    if (!confirm('确认删除该申请单吗？')) return;
+    apiPost('/api/material_apply', { action: 'delete', apply_no: no }, loadApply);
+}
+
+function auditApply(no, result) {
+    const auditRemark = prompt('请输入审核意见：', result === '通过' ? '同意' : '不同意');
+    if (auditRemark === null) return;
+    apiPost('/api/material_apply', { action: 'audit', apply_no: no, result: result, audit_remark: auditRemark }, loadApply);
+}
+
+$('#applyForm').on('submit', function (e) {
+    e.preventDefault();
+    apiPost('/api/material_apply', $(this).serialize(), function () {
+        applyModal.hide();
+        loadApply();
+    });
+});
+
+$(function () {
+    applyModal = new bootstrap.Modal(document.getElementById('applyModal'));
+    loadOptions();
+    loadApply();
+});
+</script>
+{% endblock %}

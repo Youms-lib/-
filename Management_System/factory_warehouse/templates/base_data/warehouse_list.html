@@ -1,0 +1,209 @@
+{% extends 'base.html' %}
+
+{% block title %}仓库库位管理{% endblock %}
+{% block page_title %}基础信息管理 / 仓库库位管理{% endblock %}
+
+{% block content %}
+<div class="card border-0 shadow-sm">
+    <div class="card-body">
+        <ul class="nav nav-tabs mb-3" id="whTabs" role="tablist">
+            <li class="nav-item"><button class="nav-link active" data-bs-toggle="tab" data-bs-target="#tabWarehouse" type="button">仓库管理</button></li>
+            <li class="nav-item"><button class="nav-link" data-bs-toggle="tab" data-bs-target="#tabLocation" type="button">库位管理</button></li>
+        </ul>
+
+        <div class="tab-content">
+            <div class="tab-pane fade show active" id="tabWarehouse">
+                <div class="d-flex gap-2 mb-3">
+                    <input id="whKeyword" class="form-control" placeholder="仓库编码/名称">
+                    <button class="btn btn-primary" onclick="loadWarehouses()">搜索</button>
+                    <button class="btn btn-success" onclick="openWarehouseModal()">新增仓库</button>
+                </div>
+                <div class="table-responsive">
+                    <table class="table table-striped table-hover align-middle">
+                        <thead><tr><th>编码</th><th>名称</th><th>负责人</th><th>类型</th><th>状态</th><th>操作</th></tr></thead>
+                        <tbody id="warehouseTbody"></tbody>
+                    </table>
+                </div>
+            </div>
+
+            <div class="tab-pane fade" id="tabLocation">
+                <div class="d-flex gap-2 mb-3">
+                    <input id="locKeyword" class="form-control" placeholder="库位编码/仓库编码">
+                    <button class="btn btn-primary" onclick="loadLocations()">搜索</button>
+                    <button class="btn btn-success" onclick="openLocationModal()">新增库位</button>
+                </div>
+                <div class="table-responsive">
+                    <table class="table table-striped table-hover align-middle">
+                        <thead><tr><th>库位编码</th><th>仓库</th><th>库区</th><th>类型</th><th>状态</th><th>操作</th></tr></thead>
+                        <tbody id="locationTbody"></tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="modal fade" id="warehouseModal" tabindex="-1">
+    <div class="modal-dialog"><form class="modal-content" id="warehouseForm">
+        <div class="modal-header"><h5 class="modal-title">仓库信息</h5><button type="button" class="btn-close" data-bs-dismiss="modal"></button></div>
+        <div class="modal-body">
+            <input type="hidden" name="action" id="warehouseAction" value="add">
+            <input type="hidden" name="entity" value="warehouse">
+            <div class="mb-2"><label class="form-label required">仓库编码</label><input class="form-control" name="warehouse_code" id="warehouse_code" required></div>
+            <div class="mb-2"><label class="form-label required">仓库名称</label><input class="form-control" name="warehouse_name" id="warehouse_name" required></div>
+            <div class="mb-2"><label class="form-label">地址</label><input class="form-control" name="address" id="wh_address"></div>
+            <div class="mb-2"><label class="form-label">负责人</label><select class="form-select" name="director_emp_code" id="director_emp_code"></select></div>
+            <div class="mb-2"><label class="form-label">仓库类型</label><select class="form-select" name="warehouse_type" id="warehouse_type"><option value="原材料仓">原材料仓</option><option value="成品仓">成品仓</option><option value="辅料仓">辅料仓</option></select></div>
+            <div class="mb-2"><label class="form-label">状态</label><select class="form-select" name="warehouse_status" id="warehouse_status"><option value="启用">启用</option><option value="禁用">禁用</option></select></div>
+            <div class="mb-2"><label class="form-label">备注</label><input class="form-control" name="remark" id="wh_remark"></div>
+        </div>
+        <div class="modal-footer"><button class="btn btn-success" type="submit">保存</button><button class="btn btn-secondary" type="button" data-bs-dismiss="modal">取消</button></div>
+    </form></div>
+</div>
+
+<div class="modal fade" id="locationModal" tabindex="-1">
+    <div class="modal-dialog"><form class="modal-content" id="locationForm">
+        <div class="modal-header"><h5 class="modal-title">库位信息</h5><button type="button" class="btn-close" data-bs-dismiss="modal"></button></div>
+        <div class="modal-body">
+            <input type="hidden" name="action" id="locationAction" value="add">
+            <input type="hidden" name="entity" value="location">
+            <div class="mb-2"><label class="form-label required">库位编码</label><input class="form-control" name="location_code" id="location_code" required></div>
+            <div class="mb-2"><label class="form-label required">所属仓库</label><select class="form-select" name="warehouse_code" id="loc_warehouse_code" required></select></div>
+            <div class="mb-2"><label class="form-label">库区编码</label><input class="form-control" name="area_code" id="area_code"></div>
+            <div class="mb-2"><label class="form-label">库位类型</label><input class="form-control" name="location_type" id="location_type"></div>
+            <div class="mb-2"><label class="form-label">状态</label><select class="form-select" name="location_status" id="location_status"><option value="可用">可用</option><option value="禁用">禁用</option></select></div>
+            <div class="mb-2"><label class="form-label">备注</label><input class="form-control" name="remark" id="loc_remark"></div>
+        </div>
+        <div class="modal-footer"><button class="btn btn-success" type="submit">保存</button><button class="btn btn-secondary" type="button" data-bs-dismiss="modal">取消</button></div>
+    </form></div>
+</div>
+{% endblock %}
+
+{% block page_js %}
+<script>
+let warehouseModal;
+let locationModal;
+
+function loadOptions() {
+    apiGet('/api/options', {}, function (res) {
+        fillSelect($('#director_emp_code'), res.data.emps || [], 'emp_code', 'emp_name', '请选择负责人');
+        fillSelect($('#loc_warehouse_code'), res.data.warehouses || [], 'warehouse_code', 'warehouse_name', '请选择仓库');
+    });
+}
+
+function loadWarehouses() {
+    apiGet('/api/warehouse', { entity: 'warehouse', keyword: $('#whKeyword').val() }, function (res) {
+        const rows = res.data || [];
+        let html = rows.length ? '' : '<tr><td colspan="6" class="text-center text-muted">暂无数据</td></tr>';
+        rows.forEach(function (row) {
+            html += `
+            <tr>
+                <td>${row.warehouse_code}</td><td>${row.warehouse_name}</td><td>${row.director_emp_code || ''}</td>
+                <td>${row.warehouse_type || ''}</td>
+                <td><span class="badge ${row.warehouse_status === '启用' ? 'bg-success':'bg-secondary'}">${row.warehouse_status}</span></td>
+                <td>
+                    <button class="btn btn-sm btn-outline-primary" onclick='editWarehouse(${JSON.stringify(row)})'>编辑</button>
+                    <button class="btn btn-sm btn-outline-danger" onclick="deleteWarehouse('${row.warehouse_code}')">删除</button>
+                </td>
+            </tr>`;
+        });
+        $('#warehouseTbody').html(html);
+    });
+}
+
+function loadLocations() {
+    apiGet('/api/warehouse', { entity: 'location', keyword: $('#locKeyword').val() }, function (res) {
+        const rows = res.data || [];
+        let html = rows.length ? '' : '<tr><td colspan="6" class="text-center text-muted">暂无数据</td></tr>';
+        rows.forEach(function (row) {
+            html += `
+            <tr>
+                <td>${row.location_code}</td><td>${row.warehouse_name || row.warehouse_code}</td><td>${row.area_code || ''}</td>
+                <td>${row.location_type || ''}</td>
+                <td><span class="badge ${row.location_status === '可用' ? 'bg-success':'bg-secondary'}">${row.location_status}</span></td>
+                <td>
+                    <button class="btn btn-sm btn-outline-primary" onclick='editLocation(${JSON.stringify(row)})'>编辑</button>
+                    <button class="btn btn-sm btn-outline-danger" onclick="deleteLocation('${row.location_code}')">删除</button>
+                </td>
+            </tr>`;
+        });
+        $('#locationTbody').html(html);
+    });
+}
+
+function openWarehouseModal() {
+    resetForm('#warehouseForm');
+    $('#warehouseAction').val('add');
+    $('#warehouse_code').prop('readonly', false);
+    warehouseModal.show();
+}
+
+function editWarehouse(row) {
+    $('#warehouseAction').val('update');
+    $('#warehouse_code').val(row.warehouse_code).prop('readonly', true);
+    $('#warehouse_name').val(row.warehouse_name);
+    $('#wh_address').val(row.address || '');
+    $('#director_emp_code').val(row.director_emp_code || '');
+    $('#warehouse_type').val(row.warehouse_type || '原材料仓');
+    $('#warehouse_status').val(row.warehouse_status || '启用');
+    $('#wh_remark').val(row.remark || '');
+    warehouseModal.show();
+}
+
+function deleteWarehouse(code) {
+    if (!confirm('确认删除该仓库吗？')) return;
+    apiPost('/api/warehouse', { entity: 'warehouse', action: 'delete', warehouse_code: code }, function () {
+        loadWarehouses();
+        loadOptions();
+    });
+}
+
+function openLocationModal() {
+    resetForm('#locationForm');
+    $('#locationAction').val('add');
+    $('#location_code').prop('readonly', false);
+    locationModal.show();
+}
+
+function editLocation(row) {
+    $('#locationAction').val('update');
+    $('#location_code').val(row.location_code).prop('readonly', true);
+    $('#loc_warehouse_code').val(row.warehouse_code);
+    $('#area_code').val(row.area_code || '');
+    $('#location_type').val(row.location_type || '');
+    $('#location_status').val(row.location_status || '可用');
+    $('#loc_remark').val(row.remark || '');
+    locationModal.show();
+}
+
+function deleteLocation(code) {
+    if (!confirm('确认删除该库位吗？')) return;
+    apiPost('/api/warehouse', { entity: 'location', action: 'delete', location_code: code }, loadLocations);
+}
+
+$('#warehouseForm').on('submit', function (e) {
+    e.preventDefault();
+    apiPost('/api/warehouse', $(this).serialize(), function () {
+        warehouseModal.hide();
+        loadWarehouses();
+        loadOptions();
+    });
+});
+
+$('#locationForm').on('submit', function (e) {
+    e.preventDefault();
+    apiPost('/api/warehouse', $(this).serialize(), function () {
+        locationModal.hide();
+        loadLocations();
+    });
+});
+
+$(function () {
+    warehouseModal = new bootstrap.Modal(document.getElementById('warehouseModal'));
+    locationModal = new bootstrap.Modal(document.getElementById('locationModal'));
+    loadOptions();
+    loadWarehouses();
+    loadLocations();
+});
+</script>
+{% endblock %}

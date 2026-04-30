@@ -1,0 +1,193 @@
+{% extends 'base.html' %}
+
+{% block title %}出库单管理{% endblock %}
+{% block page_title %}库存管理 / 出库单管理{% endblock %}
+{% block page_action %}<button class="btn btn-success" onclick="openOutModal()">新增出库单</button>{% endblock %}
+
+{% block content %}
+<div class="row g-3">
+    <div class="col-lg-7">
+        <div class="card border-0 shadow-sm h-100"><div class="card-body">
+            <div class="d-flex gap-2 mb-3">
+                <input id="outKeyword" class="form-control" placeholder="出库单号">
+                <button class="btn btn-primary" onclick="loadOutOrders()">搜索</button>
+            </div>
+            <div class="table-responsive">
+                <table class="table table-striped table-hover align-middle">
+                    <thead><tr><th>出库单号</th><th>领用部门</th><th>仓库</th><th>总数量</th><th>状态</th><th>操作</th></tr></thead>
+                    <tbody id="outTbody"></tbody>
+                </table>
+            </div>
+        </div></div>
+    </div>
+
+    <div class="col-lg-5">
+        <div class="card border-0 shadow-sm h-100"><div class="card-body">
+            <div class="d-flex justify-content-between align-items-center mb-2">
+                <h6 class="mb-0">出库明细</h6>
+                <button class="btn btn-sm btn-success" onclick="openOutDetailModal()">新增明细</button>
+            </div>
+            <div class="table-responsive">
+                <table class="table table-sm table-striped align-middle">
+                    <thead><tr><th>ID</th><th>物料</th><th>数量</th><th>库位</th><th>操作</th></tr></thead>
+                    <tbody id="outDetailTbody"></tbody>
+                </table>
+            </div>
+            <div class="alert alert-warning small mb-0">审核前会自动校验库存是否充足，不足会禁止审核并给出明细提示。</div>
+        </div></div>
+    </div>
+</div>
+
+<div class="modal fade" id="outModal" tabindex="-1">
+    <div class="modal-dialog"><form class="modal-content" id="outForm">
+        <div class="modal-header"><h5 class="modal-title">出库单主信息</h5><button type="button" class="btn-close" data-bs-dismiss="modal"></button></div>
+        <div class="modal-body">
+            <input type="hidden" name="action" value="add">
+            <div class="mb-2"><label class="form-label">关联申请单</label><select class="form-select" name="rel_apply_no" id="rel_apply_no"></select></div>
+            <div class="mb-2"><label class="form-label required">领用部门</label><select class="form-select" name="dept_code" id="dept_code" required></select></div>
+            <div class="mb-2"><label class="form-label required">出库仓库</label><select class="form-select" name="warehouse_code" id="warehouse_code" required></select></div>
+            <div class="mb-2"><label class="form-label">出库类型</label><select class="form-select" name="out_type" id="out_type"><option value="生产领料">生产领料</option><option value="样品出库">样品出库</option><option value="报废出库">报废出库</option><option value="盘亏出库">盘亏出库</option></select></div>
+            <div class="mb-2"><label class="form-label">备注</label><input class="form-control" name="remark" id="out_remark"></div>
+        </div>
+        <div class="modal-footer"><button class="btn btn-success" type="submit">保存</button><button class="btn btn-secondary" type="button" data-bs-dismiss="modal">取消</button></div>
+    </form></div>
+</div>
+
+<div class="modal fade" id="outDetailModal" tabindex="-1">
+    <div class="modal-dialog"><form class="modal-content" id="outDetailForm">
+        <div class="modal-header"><h5 class="modal-title">出库明细</h5><button type="button" class="btn-close" data-bs-dismiss="modal"></button></div>
+        <div class="modal-body">
+            <input type="hidden" name="action" value="add">
+            <input type="hidden" name="out_no" id="detail_out_no">
+            <div class="mb-2"><label class="form-label required">物料</label><select class="form-select" name="material_code" id="material_code" required></select></div>
+            <div class="mb-2"><label class="form-label required">数量</label><input type="number" step="0.01" class="form-control" name="out_qty" id="out_qty" required></div>
+            <div class="mb-2"><label class="form-label required">库位</label><select class="form-select" name="location_code" id="location_code" required></select></div>
+            <div class="mb-2"><label class="form-label required">单价</label><input type="number" step="0.0001" class="form-control" name="unit_price" id="unit_price" required></div>
+            <div class="mb-2"><label class="form-label">备注</label><input class="form-control" name="remark" id="out_detail_remark"></div>
+        </div>
+        <div class="modal-footer"><button class="btn btn-success" type="submit">保存明细</button><button class="btn btn-secondary" type="button" data-bs-dismiss="modal">取消</button></div>
+    </form></div>
+</div>
+{% endblock %}
+
+{% block page_js %}
+<script>
+let outModal;
+let outDetailModal;
+let currentOutNo = '';
+
+function loadOptions() {
+    apiGet('/api/options', {}, function (res) {
+        fillSelect($('#dept_code'), res.data.depts || [], 'dept_code', 'dept_name', '请选择部门');
+        fillSelect($('#warehouse_code'), res.data.warehouses || [], 'warehouse_code', 'warehouse_name', '请选择仓库');
+        fillSelect($('#material_code'), res.data.materials || [], 'material_code', 'material_name', '请选择物料');
+        fillSelect($('#location_code'), res.data.locations || [], 'location_code', 'location_code', '请选择库位');
+        fillSelect($('#rel_apply_no'), res.data.apply_nos || [], 'apply_no', 'apply_no', '可选：关联申请单');
+    });
+}
+
+function loadOutOrders() {
+    apiGet('/api/out_order', { keyword: $('#outKeyword').val() }, function (res) {
+        const rows = res.data || [];
+        let html = rows.length ? '' : '<tr><td colspan="6" class="text-center text-muted">暂无数据</td></tr>';
+        rows.forEach(function (row) {
+            html += `
+            <tr class="${currentOutNo === row.out_no ? 'table-info' : ''}" onclick="selectOutNo('${row.out_no}')">
+                <td>${row.out_no}</td><td>${row.dept_name || row.dept_code}</td><td>${row.warehouse_name || row.warehouse_code}</td><td>${row.total_qty}</td><td>${row.bill_status}</td>
+                <td>
+                    <button class="btn btn-sm btn-outline-success" onclick="event.stopPropagation();auditOutOrder('${row.out_no}')">审核</button>
+                    <button class="btn btn-sm btn-outline-danger" onclick="event.stopPropagation();deleteOutOrder('${row.out_no}')">删除</button>
+                </td>
+            </tr>`;
+        });
+        $('#outTbody').html(html);
+    });
+}
+
+function selectOutNo(outNo) {
+    currentOutNo = outNo;
+    loadOutOrders();
+    loadOutDetails();
+}
+
+function loadOutDetails() {
+    if (!currentOutNo) {
+        $('#outDetailTbody').html('<tr><td colspan="5" class="text-center text-muted">请先选择出库单</td></tr>');
+        return;
+    }
+    apiGet('/api/out_order_detail', { out_no: currentOutNo }, function (res) {
+        const rows = res.data || [];
+        let html = rows.length ? '' : '<tr><td colspan="5" class="text-center text-muted">暂无明细</td></tr>';
+        rows.forEach(function (row) {
+            html += `
+            <tr>
+                <td>${row.detail_id}</td><td>${row.material_name || row.material_code}</td><td>${row.out_qty}</td><td>${row.location_code}</td>
+                <td><button class="btn btn-sm btn-outline-danger" onclick="deleteOutDetail(${row.detail_id})">删除</button></td>
+            </tr>`;
+        });
+        $('#outDetailTbody').html(html);
+    });
+}
+
+function openOutModal() { resetForm('#outForm'); outModal.show(); }
+
+function openOutDetailModal() {
+    if (!currentOutNo) {
+        showToast('请先选择出库单', 'warning');
+        return;
+    }
+    resetForm('#outDetailForm');
+    $('#detail_out_no').val(currentOutNo);
+    outDetailModal.show();
+}
+
+function deleteOutOrder(outNo) {
+    if (!confirm('确认删除该出库单吗？')) return;
+    apiPost('/api/out_order', { action: 'delete', out_no: outNo }, function () {
+        if (currentOutNo === outNo) currentOutNo = '';
+        loadOutOrders();
+        loadOutDetails();
+    });
+}
+
+function auditOutOrder(outNo) {
+    if (!confirm('确认审核该出库单吗？系统将先检查库存是否充足。')) return;
+    apiPost('/api/out_order', { action: 'audit', out_no: outNo }, function () {
+        loadOutOrders();
+        loadOutDetails();
+    });
+}
+
+function deleteOutDetail(detailId) {
+    if (!confirm('确认删除该明细吗？')) return;
+    apiPost('/api/out_order_detail', { action: 'delete', detail_id: detailId, out_no: currentOutNo }, loadOutDetails);
+}
+
+$('#outForm').on('submit', function (e) {
+    e.preventDefault();
+    apiPost('/api/out_order', $(this).serialize(), function (res) {
+        outModal.hide();
+        currentOutNo = res.data.out_no;
+        loadOutOrders();
+        loadOutDetails();
+    });
+});
+
+$('#outDetailForm').on('submit', function (e) {
+    e.preventDefault();
+    apiPost('/api/out_order_detail', $(this).serialize(), function () {
+        outDetailModal.hide();
+        loadOutDetails();
+        loadOutOrders();
+    });
+});
+
+$(function () {
+    outModal = new bootstrap.Modal(document.getElementById('outModal'));
+    outDetailModal = new bootstrap.Modal(document.getElementById('outDetailModal'));
+    loadOptions();
+    loadOutOrders();
+    loadOutDetails();
+});
+</script>
+{% endblock %}

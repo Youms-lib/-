@@ -1,0 +1,57 @@
+{% extends 'base.html' %}
+
+{% block title %}库存台账查询{% endblock %}
+{% block page_title %}库存管理 / 库存台账查询{% endblock %}
+
+{% block content %}
+<div class="card border-0 shadow-sm"><div class="card-body">
+    <div class="row g-2 mb-3">
+        <div class="col-md-4"><input id="keyword" class="form-control" placeholder="物料编码/名称/关联单号"></div>
+        <div class="col-md-8"><button class="btn btn-primary" onclick="loadLedger()">查询</button></div>
+    </div>
+
+    <div class="table-responsive">
+        <table class="table table-striped table-hover align-middle">
+            <thead>
+            <tr>
+                <th>流水ID</th><th>物料</th><th>仓库</th><th>库位</th><th>入库</th><th>出库</th>
+                <th>结存</th><th>业务类型</th><th>业务单号</th><th>发生时间</th><th>备注</th>
+            </tr>
+            </thead>
+            <tbody id="ledgerTbody"></tbody>
+        </table>
+    </div>
+</div></div>
+{% endblock %}
+
+{% block page_js %}
+<script>
+function loadLedger() {
+    apiGet('/api/stock_ledger', { keyword: $('#keyword').val() }, function (res) {
+        const rows = res.data || [];
+        let html = rows.length ? '' : '<tr><td colspan="11" class="text-center text-muted">暂无台账数据</td></tr>';
+        rows.forEach(function (row) {
+            html += `
+            <tr>
+                <td>${row.ledger_id}</td>
+                <td>${row.material_name || row.material_code}</td>
+                <td>${row.warehouse_name || row.warehouse_code}</td>
+                <td>${row.location_code}</td>
+                <td class="text-success">${row.in_qty}</td>
+                <td class="text-danger">${row.out_qty}</td>
+                <td class="fw-bold">${row.balance_qty}</td>
+                <td>${row.rel_bill_type || ''}</td>
+                <td>${row.rel_bill_no || ''}</td>
+                <td>${row.occur_date || ''}</td>
+                <td>${row.remark || ''}</td>
+            </tr>`;
+        });
+        $('#ledgerTbody').html(html);
+    });
+}
+
+$(function () {
+    loadLedger();
+});
+</script>
+{% endblock %}

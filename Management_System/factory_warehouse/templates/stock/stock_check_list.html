@@ -1,0 +1,181 @@
+{% extends 'base.html' %}
+
+{% block title %}库存盘点管理{% endblock %}
+{% block page_title %}库存管理 / 库存盘点管理{% endblock %}
+{% block page_action %}<button class="btn btn-success" onclick="openCheckMainModal()">新增盘点单</button>{% endblock %}
+
+{% block content %}
+<div class="row g-3">
+    <div class="col-lg-7">
+        <div class="card border-0 shadow-sm h-100"><div class="card-body">
+            <div class="d-flex gap-2 mb-3"><input id="checkKeyword" class="form-control" placeholder="盘点单号"><button class="btn btn-primary" onclick="loadCheckMain()">搜索</button></div>
+            <div class="table-responsive">
+                <table class="table table-striped table-hover align-middle">
+                    <thead><tr><th>盘点单号</th><th>仓库</th><th>盘点类型</th><th>状态</th><th>操作</th></tr></thead>
+                    <tbody id="checkMainTbody"></tbody>
+                </table>
+            </div>
+        </div></div>
+    </div>
+
+    <div class="col-lg-5">
+        <div class="card border-0 shadow-sm h-100"><div class="card-body">
+            <div class="d-flex justify-content-between align-items-center mb-2"><h6 class="mb-0">盘点明细</h6><button class="btn btn-sm btn-success" onclick="openCheckDetailModal()">新增明细</button></div>
+            <div class="table-responsive">
+                <table class="table table-sm table-striped align-middle">
+                    <thead><tr><th>ID</th><th>物料</th><th>账面</th><th>实盘</th><th>操作</th></tr></thead>
+                    <tbody id="checkDetailTbody"></tbody>
+                </table>
+            </div>
+            <div class="alert alert-info small mb-0">审核盘点单后，系统会把盘盈/盘亏自动写入库存台账。</div>
+        </div></div>
+    </div>
+</div>
+
+<div class="modal fade" id="checkMainModal" tabindex="-1">
+    <div class="modal-dialog"><form class="modal-content" id="checkMainForm">
+        <div class="modal-header"><h5 class="modal-title">盘点单主信息</h5><button type="button" class="btn-close" data-bs-dismiss="modal"></button></div>
+        <div class="modal-body">
+            <input type="hidden" name="action" value="add">
+            <div class="mb-2"><label class="form-label required">盘点仓库</label><select class="form-select" name="warehouse_code" id="warehouse_code" required></select></div>
+            <div class="mb-2"><label class="form-label">盘点类型</label><select class="form-select" name="check_type" id="check_type"><option value="全盘">全盘</option><option value="抽盘">抽盘</option></select></div>
+            <div class="mb-2"><label class="form-label">备注</label><input class="form-control" name="remark" id="check_remark"></div>
+        </div>
+        <div class="modal-footer"><button class="btn btn-success" type="submit">保存</button><button class="btn btn-secondary" type="button" data-bs-dismiss="modal">取消</button></div>
+    </form></div>
+</div>
+
+<div class="modal fade" id="checkDetailModal" tabindex="-1">
+    <div class="modal-dialog"><form class="modal-content" id="checkDetailForm">
+        <div class="modal-header"><h5 class="modal-title">盘点明细</h5><button type="button" class="btn-close" data-bs-dismiss="modal"></button></div>
+        <div class="modal-body">
+            <input type="hidden" name="action" value="add">
+            <input type="hidden" name="check_no" id="detail_check_no">
+            <div class="mb-2"><label class="form-label required">物料</label><select class="form-select" name="material_code" id="material_code" required></select></div>
+            <div class="mb-2"><label class="form-label required">库位</label><select class="form-select" name="location_code" id="location_code" required></select></div>
+            <div class="mb-2"><label class="form-label required">实盘数量</label><input type="number" step="0.01" class="form-control" name="actual_qty" id="actual_qty" required></div>
+            <div class="mb-2"><label class="form-label">备注</label><input class="form-control" name="remark" id="detail_remark"></div>
+        </div>
+        <div class="modal-footer"><button class="btn btn-success" type="submit">保存</button><button class="btn btn-secondary" type="button" data-bs-dismiss="modal">取消</button></div>
+    </form></div>
+</div>
+{% endblock %}
+
+{% block page_js %}
+<script>
+let checkMainModal;
+let checkDetailModal;
+let currentCheckNo = '';
+
+function loadOptions() {
+    apiGet('/api/options', {}, function (res) {
+        fillSelect($('#warehouse_code'), res.data.warehouses || [], 'warehouse_code', 'warehouse_name', '请选择仓库');
+        fillSelect($('#material_code'), res.data.materials || [], 'material_code', 'material_name', '请选择物料');
+        fillSelect($('#location_code'), res.data.locations || [], 'location_code', 'location_code', '请选择库位');
+    });
+}
+
+function loadCheckMain() {
+    apiGet('/api/stock_check', { keyword: $('#checkKeyword').val() }, function (res) {
+        const rows = res.data || [];
+        let html = rows.length ? '' : '<tr><td colspan="5" class="text-center text-muted">暂无数据</td></tr>';
+        rows.forEach(function (row) {
+            html += `
+            <tr class="${currentCheckNo === row.check_no ? 'table-info' : ''}" onclick="selectCheckNo('${row.check_no}')">
+                <td>${row.check_no}</td><td>${row.warehouse_name || row.warehouse_code}</td><td>${row.check_type}</td><td>${row.bill_status}</td>
+                <td>
+                    <button class="btn btn-sm btn-outline-success" onclick="event.stopPropagation();auditCheck('${row.check_no}')">审核</button>
+                    <button class="btn btn-sm btn-outline-danger" onclick="event.stopPropagation();deleteCheck('${row.check_no}')">删除</button>
+                </td>
+            </tr>`;
+        });
+        $('#checkMainTbody').html(html);
+    });
+}
+
+function selectCheckNo(checkNo) {
+    currentCheckNo = checkNo;
+    loadCheckMain();
+    loadCheckDetails();
+}
+
+function loadCheckDetails() {
+    if (!currentCheckNo) {
+        $('#checkDetailTbody').html('<tr><td colspan="5" class="text-center text-muted">请先选择盘点单</td></tr>');
+        return;
+    }
+    apiGet('/api/stock_check_detail', { check_no: currentCheckNo }, function (res) {
+        const rows = res.data || [];
+        let html = rows.length ? '' : '<tr><td colspan="5" class="text-center text-muted">暂无明细</td></tr>';
+        rows.forEach(function (row) {
+            html += `
+            <tr>
+                <td>${row.detail_id}</td><td>${row.material_name || row.material_code}</td><td>${row.system_qty}</td><td>${row.actual_qty}</td>
+                <td><button class="btn btn-sm btn-outline-danger" onclick="deleteCheckDetail(${row.detail_id})">删除</button></td>
+            </tr>`;
+        });
+        $('#checkDetailTbody').html(html);
+    });
+}
+
+function openCheckMainModal() { resetForm('#checkMainForm'); checkMainModal.show(); }
+
+function openCheckDetailModal() {
+    if (!currentCheckNo) {
+        showToast('请先选择盘点单', 'warning');
+        return;
+    }
+    resetForm('#checkDetailForm');
+    $('#detail_check_no').val(currentCheckNo);
+    checkDetailModal.show();
+}
+
+function deleteCheck(checkNo) {
+    if (!confirm('确认删除该盘点单吗？')) return;
+    apiPost('/api/stock_check', { action: 'delete', check_no: checkNo }, function () {
+        if (currentCheckNo === checkNo) currentCheckNo = '';
+        loadCheckMain();
+        loadCheckDetails();
+    });
+}
+
+function auditCheck(checkNo) {
+    if (!confirm('确认审核该盘点单吗？')) return;
+    apiPost('/api/stock_check', { action: 'audit', check_no: checkNo }, function () {
+        loadCheckMain();
+        loadCheckDetails();
+    });
+}
+
+function deleteCheckDetail(detailId) {
+    if (!confirm('确认删除该明细吗？')) return;
+    apiPost('/api/stock_check_detail', { action: 'delete', detail_id: detailId }, loadCheckDetails);
+}
+
+$('#checkMainForm').on('submit', function (e) {
+    e.preventDefault();
+    apiPost('/api/stock_check', $(this).serialize(), function (res) {
+        checkMainModal.hide();
+        currentCheckNo = res.data.check_no;
+        loadCheckMain();
+        loadCheckDetails();
+    });
+});
+
+$('#checkDetailForm').on('submit', function (e) {
+    e.preventDefault();
+    apiPost('/api/stock_check_detail', $(this).serialize(), function () {
+        checkDetailModal.hide();
+        loadCheckDetails();
+    });
+});
+
+$(function () {
+    checkMainModal = new bootstrap.Modal(document.getElementById('checkMainModal'));
+    checkDetailModal = new bootstrap.Modal(document.getElementById('checkDetailModal'));
+    loadOptions();
+    loadCheckMain();
+    loadCheckDetails();
+});
+</script>
+{% endblock %}

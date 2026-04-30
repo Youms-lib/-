@@ -1,0 +1,70 @@
+/*
+ * 系统通用样式文件
+ * 说明：尽量只写一次，全站复用
+ */
+
+body {
+    font-family: "Microsoft YaHei", "PingFang SC", sans-serif;
+}
+
+.top-nav {
+    background: linear-gradient(135deg, #1a7f5a, #2b5f95);
+}
+
+.sidebar-area {
+    min-height: calc(100vh - 56px);
+    border-right: 1px solid #e8edf3;
+    background: #f6faf8;
+    padding-left: 0;
+    padding-right: 0;
+}
+
+.sidebar-menu .menu-title {
+    padding: 12px 16px 6px;
+    font-size: 12px;
+    color: #6b7280;
+    font-weight: bold;
+}
+
+.sidebar-menu .list-group-item {
+    border: 0;
+    border-left: 3px solid transparent;
+    padding: 10px 16px;
+    font-size: 14px;
+}
+
+.sidebar-menu .list-group-item:hover,
+.sidebar-menu .list-group-item.active {
+    background: #eaf7f1;
+    border-left-color: #1a7f5a;
+    color: #1a7f5a;
+}
+
+.page-main {
+    min-height: calc(100vh - 56px);
+}
+
+.dashboard-card {
+    background: linear-gradient(145deg, #ffffff, #f8fbff);
+}
+
+.table td,
+.table th {
+    vertical-align: middle;
+    white-space: nowrap;
+}
+
+.form-label.required::after {
+    content: " *";
+    color: #dc3545;
+}
+
+.low-stock-row {
+    background-color: #ffe8e8 !important;
+}
+
+@media (max-width: 991px) {
+    .page-main {
+        padding-top: 12px;
+    }
+}

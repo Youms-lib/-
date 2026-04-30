@@ -1,0 +1,31 @@
+<!-- 侧边菜单：集中维护，所有页面复用 -->
+<div class="list-group list-group-flush rounded-0 sidebar-menu">
+    <a href="{{ url_for('index') }}" class="list-group-item list-group-item-action">
+        <i class="bi bi-speedometer2 me-2"></i>系统首页
+    </a>
+
+    <div class="menu-title">系统管理</div>
+    <a href="{{ url_for('dept_page') }}" class="list-group-item list-group-item-action">部门管理</a>
+    <a href="{{ url_for('emp_page') }}" class="list-group-item list-group-item-action">员工用户管理</a>
+
+    <div class="menu-title">基础信息管理</div>
+    <a href="{{ url_for('material_type_page') }}" class="list-group-item list-group-item-action">物料分类管理</a>
+    <a href="{{ url_for('material_page') }}" class="list-group-item list-group-item-action">物料档案管理</a>
+    <a href="{{ url_for('supplier_page') }}" class="list-group-item list-group-item-action">供应商管理</a>
+    <a href="{{ url_for('warehouse_page') }}" class="list-group-item list-group-item-action">仓库库位管理</a>
+
+    <div class="menu-title">采购管理</div>
+    <a href="{{ url_for('apply_page') }}" class="list-group-item list-group-item-action">物料需求申请</a>
+    <a href="{{ url_for('po_page') }}" class="list-group-item list-group-item-action">采购订单/质检管理</a>
+
+    <div class="menu-title">库存管理</div>
+    <a href="{{ url_for('in_order_page') }}" class="list-group-item list-group-item-action">入库单管理</a>
+    <a href="{{ url_for('out_order_page') }}" class="list-group-item list-group-item-action">出库单管理</a>
+    <a href="{{ url_for('stock_ledger_page') }}" class="list-group-item list-group-item-action">库存台账</a>
+    <a href="{{ url_for('stock_check_page') }}" class="list-group-item list-group-item-action">库存盘点</a>
+
+    <div class="menu-title">财务审批与报表</div>
+    <a href="{{ url_for('index') }}#finance-panel" class="list-group-item list-group-item-action">财务审批中心</a>
+    <a href="{{ url_for('purchase_report_page') }}" class="list-group-item list-group-item-action">采购统计报表</a>
+    <a href="{{ url_for('stock_report_page') }}" class="list-group-item list-group-item-action">库存统计报表</a>
+</div>
